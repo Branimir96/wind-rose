@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Interactive Wind Rose Template – adjust parameters with sliders to explore wind distribution patterns.">
+  <title>Wind Rose Template</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <style>
+    :root {
+      --bg:            #ffffff;
+      --sidebar-bg:    #f8fafc;
+      --border:        #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent:        #1e40af;
+      --accent-mid:    #3b82f6;
+      --accent-glow:   rgba(59, 130, 246, 0.1);
+      --text-primary:  #0f172a;
+      --text-secondary:#475569;
+      --text-muted:    #94a3b8;
+      --sidebar-w:     280px;
+      --header-h:      52px;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    /* ── Layout ─────────────────────────────────────────── */
+    .app-layout {
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      height: var(--header-h);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .logo-icon {
+      width: 28px;
+      height: 28px;
+      background: var(--accent);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-icon svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .sidebar-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .sidebar-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .sidebar-body::-webkit-scrollbar { width: 4px; }
+    .sidebar-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+    .sidebar-body::-webkit-scrollbar-track { background: transparent; }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding: 10px 16px;
+      flex-shrink: 0;
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+      font-family: ui-monospace, 'Cascadia Code', monospace;
+      line-height: 1.6;
+    }
+
+    /* ── Control Sections ────────────────────────────────── */
+    .control-section {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-family: ui-monospace, monospace;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      line-height: 1;
+    }
+
+    .ctrl-value {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* ── Sliders ─────────────────────────────────────────── */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--border-strong);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid white;
+      box-shadow: 0 0 0 1px var(--accent), 0 1px 3px rgba(0, 0, 0, 0.15);
+      transition: transform 0.1s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid white;
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    /* ── Sector Radio Buttons ────────────────────────────── */
+    .radio-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .radio-btn {
+      flex: 1;
+      padding: 5px 0;
+      background: white;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+
+    .radio-btn:hover {
+      border-color: var(--accent-mid);
+      color: var(--accent);
+    }
+
+    .radio-btn.active {
+      background: var(--accent-glow);
+      border-color: var(--accent-mid);
+      color: var(--accent);
+    }
+
+    /* ── Select ──────────────────────────────────────────── */
+    select {
+      width: 100%;
+      padding: 7px 28px 7px 10px;
+      background: white;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+    }
+
+    select:focus { border-color: var(--accent-mid); box-shadow: 0 0 0 2px var(--accent-glow); outline: none; }
+
+    /* ── Toggle Switch ───────────────────────────────────── */
+    .toggle-row {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      background: var(--border-strong);
+      border-radius: 10px;
+      transition: background 0.2s;
+    }
+
+    .toggle-switch input:checked + .toggle-track { background: var(--accent-mid); }
+
+    .toggle-track::after {
+      content: '';
+      position: absolute;
+      left: 3px;
+      top: 3px;
+      width: 14px;
+      height: 14px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.2s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-switch input:checked + .toggle-track::after { transform: translateX(16px); }
+
+    /* ── Action Button ───────────────────────────────────── */
+    .action-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+      padding: 8px 14px;
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      letter-spacing: -0.01em;
+    }
+
+    .action-btn:hover { background: #1e3a8a; }
+    .action-btn:active { transform: scale(0.97); }
+    .action-btn svg { width: 14px; height: 14px; stroke: white; fill: none; flex-shrink: 0; }
+
+    /* ── Main Chart Area ─────────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100vh;
+    }
+
+    .main-header {
+      height: var(--header-h);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: var(--sidebar-bg);
+      flex-shrink: 0;
+    }
+
+    .chart-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .chart-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: ui-monospace, monospace;
+    }
+
+    #chart-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      padding: 12px;
+      background: white;
+    }
+
+    #legend-container {
+      height: 48px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      border-top: 1px solid var(--border);
+      padding: 0 24px;
+      background: var(--sidebar-bg);
+      flex-wrap: wrap;
+      overflow: hidden;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .legend-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: ui-monospace, monospace;
+      white-space: nowrap;
+    }
+
+    /* ── Tooltip ─────────────────────────────────────────── */
+    #wr-tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: white;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-family: ui-monospace, 'Cascadia Code', monospace;
+      font-size: 11px;
+      color: var(--text-primary);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.08);
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.1s;
+      min-width: 148px;
+    }
+
+    .tt-dir { font-weight: 700; font-size: 13px; margin-bottom: 5px; color: var(--accent); }
+    .tt-row { color: var(--text-secondary); line-height: 1.7; }
+    .tt-val { color: var(--text-primary); font-weight: 500; }
+
+    /* ── Responsive ──────────────────────────────────────── */
+    @media (max-width: 768px) {
+      html, body { overflow: auto; }
+      .app-layout { flex-direction: column; height: auto; }
+      .sidebar { width: 100%; min-width: unset; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar-body { max-height: 60vh; }
+      .main { height: auto; min-height: 100vw; }
+      #chart-container { min-height: 80vw; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+
+  <!-- ── SIDEBAR ───────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo-icon">
+        <!-- Compass rose icon -->
+        <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L9.5 9.5H2L7.9 13.9L5.8 21L12 16.8L18.2 21L16.1 13.9L22 9.5H14.5L12 2Z"/>
+        </svg>
+      </div>
+      <span class="sidebar-title">Wind Rose</span>
+    </div>
+
+    <div class="sidebar-body">
+
+      <!-- GEOMETRY -->
+      <div class="control-section">
+        <div class="section-label">Geometry</div>
+
+        <div class="control-group">
+          <label class="ctrl-label">Direction Sectors</label>
+          <div class="radio-group" id="ctrl-sectors">
+            <button class="radio-btn" data-val="8">8</button>
+            <button class="radio-btn active" data-val="16">16</button>
+            <button class="radio-btn" data-val="32">32</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Speed Bins
+            <span class="ctrl-value" id="val-bins">5</span>
+          </label>
+          <input type="range" id="ctrl-bins" min="3" max="8" value="5" step="1">
+        </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Radial Rings
+            <span class="ctrl-value" id="val-rings">5</span>
+          </label>
+          <input type="range" id="ctrl-rings" min="3" max="8" value="5" step="1">
+        </div>
+      </div>
+
+      <!-- DATA -->
+      <div class="control-section">
+        <div class="section-label">Data</div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Max Speed (m/s)
+            <span class="ctrl-value" id="val-maxspeed">20</span>
+          </label>
+          <input type="range" id="ctrl-maxspeed" min="5" max="30" value="20" step="1">
+        </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Calm Wind (%)
+            <span class="ctrl-value" id="val-calm">5</span>
+          </label>
+          <input type="range" id="ctrl-calm" min="0" max="30" value="5" step="1">
+        </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Prevailing Dir (°)
+            <span class="ctrl-value" id="val-prevdir">225</span>
+          </label>
+          <input type="range" id="ctrl-prevdir" min="0" max="359" value="225" step="1">
+        </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">
+            Directional Bias
+            <span class="ctrl-value" id="val-bias">0.50</span>
+          </label>
+          <input type="range" id="ctrl-bias" min="0" max="1" value="0.5" step="0.01">
+        </div>
+
+        <button class="action-btn" id="btn-randomize">
+          <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+          </svg>
+          Randomize Data
+        </button>
+      </div>
+
+      <!-- APPEARANCE -->
+      <div class="control-section">
+        <div class="section-label">Appearance</div>
+
+        <div class="control-group">
+          <label class="ctrl-label">Color Scheme</label>
+          <select id="ctrl-colorscheme">
+            <option value="ylOrRd">YlOrRd (Warm)</option>
+            <option value="viridis">Viridis</option>
+            <option value="plasma">Plasma</option>
+            <option value="blues">Blues</option>
+            <option value="greens">Greens</option>
+          </select>
+        </div>
+
+        <div class="control-group toggle-row">
+          <label class="ctrl-label" style="margin-bottom:0">Direction Labels</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="ctrl-labels" checked>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+
+        <div class="control-group toggle-row">
+          <label class="ctrl-label" style="margin-bottom:0">Grid Rings &amp; Spokes</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="ctrl-grid" checked>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+
+    </div><!-- /sidebar-body -->
+
+    <div class="sidebar-footer">
+      <span class="footer-note">Wind Rose Template</span>
+      <span class="footer-note">D3.js v7 &middot; SVG</span>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ──────────────────────────────────────────── -->
+  <main class="main">
+    <div class="main-header">
+      <div class="chart-title">Interactive Wind Rose</div>
+      <div class="chart-meta" id="chart-meta"></div>
+    </div>
+    <div id="chart-container"></div>
+    <div id="legend-container"></div>
+  </main>
+
+</div><!-- /app-layout -->
+
+<!-- Tooltip -->
+<div id="wr-tooltip"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── STATE ──────────────────────────────────────────────────────────────
+  const state = {
+    sectors:     16,
+    bins:        5,
+    maxSpeed:    20,
+    rings:       5,
+    calm:        5,
+    prevDir:     225,
+    bias:        0.50,
+    colorScheme: 'ylOrRd',
+    showLabels:  true,
+    showGrid:    true,
+    seed:        0.42,
+  };
+
+  // ── COMPASS LABELS ─────────────────────────────────────────────────────
+  const LABELS = {
+     8: ['N','NE','E','SE','S','SW','W','NW'],
+    16: ['N','NNE','NE','ENE','E','ESE','SE','SSE',
+         'S','SSW','SW','WSW','W','WNW','NW','NNW'],
+    32: ['N','NbE','NNE','NEbN','NE','NEbE','ENE','EbN',
+         'E','EbS','ESE','SEbE','SE','SEbS','SSE','SbE',
+         'S','SbW','SSW','SWbS','SW','SWbW','WSW','WbS',
+         'W','WbN','WNW','NWbW','NW','NWbN','NNW','NbW'],
+  };
+
+  const CARDINAL      = new Set(['N','S','E','W']);
+  const INTERCARDINAL = new Set(['NE','SE','SW','NW']);
+
+  // ── COLOR SCHEMES ──────────────────────────────────────────────────────
+  const ColorSchemes = {
+    ylOrRd:  n => d3.quantize(t => d3.interpolateYlOrRd(0.2 + t * 0.8), n),
+    viridis: n => d3.quantize(d3.interpolateViridis, n),
+    plasma:  n => d3.quantize(d3.interpolatePlasma,  n),
+    blues:   n => d3.quantize(t => d3.interpolateBlues(0.25 + t * 0.75), n),
+    greens:  n => d3.quantize(t => d3.interpolateGreens(0.25 + t * 0.75), n),
+    get(name, n) { return (this[name] || this.ylOrRd)(n); },
+  };
+
+  // ── SEEDED PRNG (mulberry32) ───────────────────────────────────────────
+  function makeRng(seed) {
+    // Convert float seed [0,1) to uint32
+    let s = (seed * 0xFFFFFFFF) >>> 0;
+    if (s === 0) s = 0xDEADBEEF;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
+    };
+  }
+
+  // ── DATA GENERATOR ────────────────────────────────────────────────────
+  const DataGenerator = {
+    generate(st) {
+      const { sectors, bins, maxSpeed, calm, prevDir, bias, seed } = st;
+      const rng = makeRng(seed);
+
+      const calmFrac  = calm / 100;
+      const remaining = 1 - calmFrac;
+
+      // Sector center angles in degrees, clockwise from North
+      const angles  = Array.from({ length: sectors }, (_, i) => (i * 360) / sectors);
+      const labels  = LABELS[sectors];
+
+      // Directional weights: blend of uniform and Gaussian centred on prevDir
+      const sigma = 60; // degrees half-width
+      const rawW = angles.map(a => {
+        let d = ((a - prevDir) % 360 + 360) % 360;
+        if (d > 180) d = 360 - d;
+        const gauss = Math.exp(-(d * d) / (2 * sigma * sigma));
+        return (1 - bias) / sectors + bias * gauss;
+      });
+      const wSum  = rawW.reduce((a, b) => a + b, 0);
+      const normW = rawW.map(w => (w / wSum) * remaining);
+
+      // Speed bin edges (equal-width)
+      const edges = Array.from({ length: bins + 1 }, (_, i) => (i * maxSpeed) / bins);
+
+      const windData = angles.map((angle, si) => {
+        const sectorFreq = normW[si];
+
+        // Weibull-like speed distribution — peak around 30–40 % of maxSpeed
+        const rawBin = Array.from({ length: bins }, (_, bi) => {
+          const mid  = (edges[bi] + edges[bi + 1]) / 2;
+          const norm = mid / maxSpeed;
+          return norm * Math.exp(-2.5 * norm) + rng() * 0.03 + 0.005;
+        });
+        const bSum = rawBin.reduce((a, b) => a + b, 0);
+
+        const binData = rawBin.map((bw, bi) => ({
+          speedMin: edges[bi],
+          speedMax: edges[bi + 1],
+          freq:     (bw / bSum) * sectorFreq,
+        }));
+
+        return { angle, label: labels[si], bins: binData, totalFreq: sectorFreq, si };
+      });
+
+      return { windData, calmFrac, edges, maxSpeed };
+    },
+  };
+
+  // ── WIND ROSE CHART ───────────────────────────────────────────────────
+  const Chart = {
+    el:      null,  // container d3 selection
+    svg:     null,
+    g:       null,  // centred group
+    layers:  null,
+    R:       0,     // usable radius
+    MARGIN:  50,    // space for labels
+    _cache:  null,  // { data, st } for resize redraws
+    _resizeT:null,
+
+    init(id) {
+      this.el = d3.select('#' + id);
+      this._build();
+      window.addEventListener('resize', () => {
+        clearTimeout(this._resizeT);
+        this._resizeT = setTimeout(() => {
+          this._build();
+          if (this._cache) this.render(this._cache.data, this._cache.st);
+        }, 120);
+      });
+    },
+
+    _build() {
+      this.el.selectAll('*').remove();
+      const node = this.el.node();
+      const box  = node.getBoundingClientRect();
+      const size = Math.max(180, Math.min(box.width - 24, box.height - 24));
+      this.R     = size / 2 - this.MARGIN;
+
+      this.svg = this.el.append('svg')
+        .attr('width',  size)
+        .attr('height', size)
+        .attr('viewBox', `0 0 ${size} ${size}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet');
+
+      this.g = this.svg.append('g')
+        .attr('transform', `translate(${size / 2},${size / 2})`);
+
+      // Layer order: back → front
+      this.layers = {
+        grid:   this.g.append('g').attr('class', 'l-grid'),
+        bars:   this.g.append('g').attr('class', 'l-bars'),
+        calm:   this.g.append('g').attr('class', 'l-calm'),
+        labels: this.g.append('g').attr('class', 'l-labels'),
+      };
+    },
+
+    render(data, st) {
+      this._cache = { data, st: { ...st } };
+      const { windData, calmFrac, edges } = data;
+      const colors = ColorSchemes.get(st.colorScheme, st.bins);
+      const maxFreq = d3.max(windData, d => d.totalFreq);
+      const rScale  = d3.scaleLinear().domain([0, maxFreq]).range([0, this.R]);
+
+      this._grid(rScale, st);
+      this._bars(windData, rScale, colors, st);
+      this._calm(calmFrac, st.calm);
+      this._labels(windData, st);
+      this._legend(edges, colors);
+      this._meta(st);
+    },
+
+    // ── Grid (rings + spokes + % labels) ─────────────────
+    _grid(rScale, st) {
+      const L = this.layers.grid;
+      L.selectAll('*').remove();
+      if (!st.showGrid) return;
+
+      const ticks   = rScale.ticks(st.rings);
+      const spoke   = Array.from({ length: st.sectors }, (_, i) =>
+        (i * 2 * Math.PI) / st.sectors);
+
+      // Dashed concentric rings
+      L.selectAll('circle.ring')
+        .data(ticks)
+        .join('circle')
+        .attr('class', 'ring')
+        .attr('r', d => rScale(d))
+        .attr('fill', 'none')
+        .attr('stroke', '#dde5ef')
+        .attr('stroke-dasharray', '4 3')
+        .attr('stroke-width', 1);
+
+      // Radial spokes
+      L.selectAll('line.spoke')
+        .data(spoke)
+        .join('line')
+        .attr('class', 'spoke')
+        .attr('x1', 0).attr('y1', 0)
+        .attr('x2', d => this.R * Math.sin(d))
+        .attr('y2', d => -this.R * Math.cos(d))
+        .attr('stroke', '#dde5ef')
+        .attr('stroke-width', 0.75);
+
+      // Frequency % labels on rings (skip 0)
+      L.selectAll('text.pct')
+        .data(ticks.filter(t => t > 0))
+        .join('text')
+        .attr('class', 'pct')
+        .attr('x', 3)
+        .attr('y', d => -rScale(d) - 3)
+        .attr('fill', '#94a3b8')
+        .attr('font-size', '9px')
+        .attr('font-family', 'ui-monospace, monospace')
+        .text(d => (d * 100).toFixed(1) + '%');
+    },
+
+    // ── Stacked arc bars ──────────────────────────────────
+    _bars(windData, rScale, colors, st) {
+      const L         = this.layers.bars;
+      const halfAngle = Math.PI / st.sectors;
+
+      // Flatten to one datum per (sector × bin)
+      const arcs = windData.flatMap(sector => {
+        let cum = 0;
+        return sector.bins.map((bin, bi) => {
+          const r0 = rScale(cum);
+          cum += bin.freq;
+          const r1 = rScale(cum);
+          const a0 = (sector.angle * Math.PI / 180) - halfAngle;
+          const a1 = (sector.angle * Math.PI / 180) + halfAngle;
+          return {
+            key:      `${sector.si}-${bi}`,
+            r0, r1, a0, a1,
+            color:    colors[bi],
+            bi,
+            freq:     bin.freq,
+            totalFreq:sector.totalFreq,
+            label:    sector.label,
+            speedMin: bin.speedMin,
+            speedMax: bin.speedMax,
+          };
+        });
+      });
+
+      const arcGen = d3.arc()
+        .innerRadius(d => d.r0)
+        .outerRadius(d => d.r1)
+        .startAngle(d => d.a0)
+        .endAngle(d => d.a1)
+        .padAngle(st.sectors > 16 ? 0.006 : 0.012)
+        .padRadius(this.R / 2);
+
+      const tx = d3.transition().duration(300).ease(d3.easeQuadInOut);
+
+      const self = this;
+
+      L.selectAll('path.arc')
+        .data(arcs, d => d.key)
+        .join(
+          enter  => enter.append('path').attr('class', 'arc')
+            .attr('fill',         d => d.color)
+            .attr('opacity',      0.9)
+            .attr('stroke',       'white')
+            .attr('stroke-width', 0.4)
+            .attr('d',            arcGen)
+            .on('mouseenter', (ev, d) => self._tip(ev, d, true))
+            .on('mousemove',  (ev)    => self._tipMove(ev))
+            .on('mouseleave', ()      => self._tip(null, null, false)),
+          update => update
+            .on('mouseenter', (ev, d) => self._tip(ev, d, true))
+            .on('mousemove',  (ev)    => self._tipMove(ev))
+            .on('mouseleave', ()      => self._tip(null, null, false))
+            .transition(tx)
+            .attr('fill',  d => d.color)
+            .attr('d',     arcGen),
+          exit   => exit.transition(tx).attr('opacity', 0).remove()
+        );
+    },
+
+    // ── Calm centre circle ────────────────────────────────
+    _calm(calmFrac, calmPct) {
+      const L = this.layers.calm;
+      L.selectAll('*').remove();
+
+      // Fixed size proportional to calm %, capped to avoid dominating chart
+      const r = Math.max(9, Math.min(this.R * 0.18, calmPct * 1.6));
+
+      L.append('circle')
+        .attr('r',            r)
+        .attr('fill',         'white')
+        .attr('stroke',       '#3b82f6')
+        .attr('stroke-width', 1.5);
+
+      L.append('text')
+        .attr('text-anchor',       'middle')
+        .attr('dominant-baseline', 'middle')
+        .attr('font-size',         r > 14 ? '9px' : '7px')
+        .attr('font-family',       'ui-monospace, monospace')
+        .attr('fill',              '#475569')
+        .text(calmPct + '%');
+    },
+
+    // ── Direction labels ──────────────────────────────────
+    _labels(windData, st) {
+      const L = this.layers.labels;
+      L.selectAll('*').remove();
+      if (!st.showLabels) return;
+
+      const labelR = this.R + this.MARGIN * 0.60;
+
+      // For 32 sectors show only cardinal + intercardinal to avoid clutter
+      const visible = st.sectors === 32
+        ? windData.filter(d => CARDINAL.has(d.label) || INTERCARDINAL.has(d.label))
+        : windData;
+
+      visible.forEach(d => {
+        const rad = d.angle * Math.PI / 180;
+        const x   = labelR * Math.sin(rad);
+        const y   = -labelR * Math.cos(rad);
+        const isC = CARDINAL.has(d.label);
+        const isI = INTERCARDINAL.has(d.label);
+
+        L.append('text')
+          .attr('x',                  x)
+          .attr('y',                  y)
+          .attr('text-anchor',        'middle')
+          .attr('dominant-baseline',  'middle')
+          .attr('font-size',          isC ? '13px' : (isI ? '11px' : '10px'))
+          .attr('font-weight',        isC ? '700'  : (isI ? '600'  : '400'))
+          .attr('font-family',        'ui-monospace, monospace')
+          .attr('fill',               isC ? '#0f172a' : (isI ? '#334155' : '#64748b'))
+          .text(d.label);
+      });
+    },
+
+    // ── Legend swatches ───────────────────────────────────
+    _legend(edges, colors) {
+      const el = document.getElementById('legend-container');
+      el.innerHTML = '';
+
+      // Calm indicator
+      const ci = document.createElement('div');
+      ci.className = 'legend-item';
+      ci.innerHTML =
+        '<div class="legend-swatch" style="background:transparent;border:1.5px solid #3b82f6;border-radius:50%"></div>' +
+        '<span class="legend-label">Calm</span>';
+      el.appendChild(ci);
+
+      edges.slice(0, -1).forEach((lo, i) => {
+        const item = document.createElement('div');
+        item.className = 'legend-item';
+        item.innerHTML =
+          `<div class="legend-swatch" style="background:${colors[i]}"></div>` +
+          `<span class="legend-label">${lo.toFixed(0)}&ndash;${edges[i + 1].toFixed(0)} m/s</span>`;
+        el.appendChild(item);
+      });
+    },
+
+    // ── Meta line ─────────────────────────────────────────
+    _meta(st) {
+      document.getElementById('chart-meta').textContent =
+        `${st.sectors} sectors · ${st.bins} bins · ${st.maxSpeed} m/s`;
+    },
+
+    // ── Tooltip ───────────────────────────────────────────
+    _tip(ev, d, show) {
+      const el = document.getElementById('wr-tooltip');
+      if (!show) { el.style.opacity = '0'; return; }
+      el.innerHTML =
+        `<div class="tt-dir">${d.label}</div>` +
+        `<div class="tt-row">Speed  <span class="tt-val">${d.speedMin.toFixed(1)}–${d.speedMax.toFixed(1)} m/s</span></div>` +
+        `<div class="tt-row">Freq   <span class="tt-val">${(d.freq * 100).toFixed(2)} %</span></div>` +
+        `<div class="tt-row">Dir &sum; <span class="tt-val">${(d.totalFreq * 100).toFixed(2)} %</span></div>`;
+      el.style.left    = (ev.clientX + 15) + 'px';
+      el.style.top     = (ev.clientY - 12) + 'px';
+      el.style.opacity = '1';
+    },
+
+    _tipMove(ev) {
+      const el = document.getElementById('wr-tooltip');
+      el.style.left = (ev.clientX + 15) + 'px';
+      el.style.top  = (ev.clientY - 12) + 'px';
+    },
+  };
+
+  // ── CONTROLS ──────────────────────────────────────────────────────────
+  const Controls = {
+    init() {
+      // Integer sliders
+      [
+        ['ctrl-bins',     'val-bins',     'bins',     v => v],
+        ['ctrl-rings',    'val-rings',    'rings',    v => v],
+        ['ctrl-maxspeed', 'val-maxspeed', 'maxSpeed', v => v],
+        ['ctrl-calm',     'val-calm',     'calm',     v => v],
+        ['ctrl-prevdir',  'val-prevdir',  'prevDir',  v => v],
+      ].forEach(([id, vid, key, fmt]) => {
+        const inp = document.getElementById(id);
+        const out = document.getElementById(vid);
+        inp.addEventListener('input', () => {
+          const v    = Math.round(parseFloat(inp.value));
+          state[key] = v;
+          out.textContent = fmt(v);
+          App.update();
+        });
+      });
+
+      // Float slider (bias)
+      const biasInp = document.getElementById('ctrl-bias');
+      const biasOut = document.getElementById('val-bias');
+      biasInp.addEventListener('input', () => {
+        const v      = parseFloat(biasInp.value);
+        state.bias   = v;
+        biasOut.textContent = v.toFixed(2);
+        App.update();
+      });
+
+      // Sector radio buttons
+      document.querySelectorAll('#ctrl-sectors .radio-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#ctrl-sectors .radio-btn')
+            .forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.sectors = parseInt(btn.dataset.val, 10);
+          App.update();
+        });
+      });
+
+      // Color scheme select
+      document.getElementById('ctrl-colorscheme').addEventListener('change', e => {
+        state.colorScheme = e.target.value;
+        App.update();
+      });
+
+      // Toggle switches
+      ['ctrl-labels', 'ctrl-grid'].forEach(id => {
+        document.getElementById(id).addEventListener('change', e => {
+          state[id === 'ctrl-labels' ? 'showLabels' : 'showGrid'] = e.target.checked;
+          App.update();
+        });
+      });
+
+      // Randomize button
+      document.getElementById('btn-randomize').addEventListener('click', () => {
+        state.seed = Math.random();
+        App.update();
+      });
+    },
+  };
+
+  // ── APP ───────────────────────────────────────────────────────────────
+  const App = {
+    init() {
+      Chart.init('chart-container');
+      Controls.init();
+      this.update();
+    },
+    update() {
+      const data = DataGenerator.generate(state);
+      Chart.render(data, { ...state });
+    },
+  };
+
+  // Bootstrap after DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => App.init());
+  } else {
+    App.init();
+  }
+
+})();
+</script>
+
+</body>
+</html>
