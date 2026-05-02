@@ -460,7 +460,7 @@
             Speed Bins
             <span class="ctrl-value" id="val-bins">5</span>
           </label>
-          <input type="range" id="ctrl-bins" min="3" max="8" value="5" step="1">
+          <input type="range" id="ctrl-bins" min="3" max="12" value="5" step="1">
         </div>
 
         <div class="control-group">
@@ -481,7 +481,7 @@
             Max Speed (m/s)
             <span class="ctrl-value" id="val-maxspeed">20</span>
           </label>
-          <input type="range" id="ctrl-maxspeed" min="5" max="30" value="20" step="1">
+          <input type="range" id="ctrl-maxspeed" min="5" max="50" value="20" step="1">
         </div>
 
         <div class="control-group">
@@ -549,6 +549,14 @@
             <span class="toggle-track"></span>
           </label>
         </div>
+
+        <div class="control-group">
+          <label class="ctrl-label">Speed Unit</label>
+          <div class="radio-group" id="ctrl-unit">
+            <button class="radio-btn active" data-val="ms">m/s</button>
+            <button class="radio-btn" data-val="kt">knots</button>
+          </div>
+        </div>
       </div>
 
     </div><!-- /sidebar-body -->
@@ -591,6 +599,7 @@
     showLabels:  true,
     showGrid:    true,
     seed:        0.42,
+    unit:        'ms',   // 'ms' | 'kt'
   };
 
   // ── COMPASS LABELS ─────────────────────────────────────────────────────
@@ -606,6 +615,29 @@
 
   const CARDINAL      = new Set(['N','S','E','W']);
   const INTERCARDINAL = new Set(['NE','SE','SW','NW']);
+
+  // ── BEAUFORT SCALE ─────────────────────────────────────────────────────
+  // Official WMO Beaufort lower-bound edges in m/s (index = BF level)
+  // Element [13] = practical cap for BF 12 (hurricane force)
+  const BF_EDGES_MS = [0, 0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7, 50.0];
+  const BF_NAMES    = ['Calm','Light air','Light breeze','Gentle breeze','Moderate breeze',
+                       'Fresh breeze','Strong breeze','Near gale','Gale','Strong gale',
+                       'Storm','Violent storm','Hurricane'];
+
+  // Returns bin edges for `bins` Beaufort classes, last edge extended to maxSpeed if higher
+  function getBinEdges(bins, maxSpeed) {
+    const edges = BF_EDGES_MS.slice(0, bins + 1);
+    edges[edges.length - 1] = Math.max(edges[edges.length - 1], maxSpeed);
+    return edges;
+  }
+
+  // ── UNIT CONVERSION ────────────────────────────────────────────────────
+  const MS_TO_KT = 1.94384;
+
+  function fmtSpd(ms, unit) {
+    if (unit === 'kt') return (ms * MS_TO_KT).toFixed(1) + ' kt';
+    return ms.toFixed(1) + ' m/s';
+  }
 
   // ── COLOR SCHEMES ──────────────────────────────────────────────────────
   const ColorSchemes = {
@@ -654,16 +686,17 @@
       const wSum  = rawW.reduce((a, b) => a + b, 0);
       const normW = rawW.map(w => (w / wSum) * remaining);
 
-      // Speed bin edges (equal-width)
-      const edges = Array.from({ length: bins + 1 }, (_, i) => (i * maxSpeed) / bins);
+      // Beaufort-scale bin edges; last edge extended to maxSpeed if higher
+      const edges   = getBinEdges(bins, maxSpeed);
+      const topSpeed = edges[edges.length - 1]; // actual max for Weibull normalisation
 
       const windData = angles.map((angle, si) => {
         const sectorFreq = normW[si];
 
-        // Weibull-like speed distribution — peak around 30–40 % of maxSpeed
+        // Weibull-like speed distribution — peak around 30–40 % of topSpeed
         const rawBin = Array.from({ length: bins }, (_, bi) => {
           const mid  = (edges[bi] + edges[bi + 1]) / 2;
-          const norm = mid / maxSpeed;
+          const norm = mid / topSpeed;
           return norm * Math.exp(-2.5 * norm) + rng() * 0.03 + 0.005;
         });
         const bSum = rawBin.reduce((a, b) => a + b, 0);
@@ -740,7 +773,7 @@
       this._bars(windData, rScale, colors, st);
       this._calm(calmFrac, st.calm);
       this._labels(windData, st);
-      this._legend(edges, colors);
+      this._legend(edges, colors, st.unit);
       this._meta(st);
     },
 
@@ -909,7 +942,7 @@
     },
 
     // ── Legend swatches ───────────────────────────────────
-    _legend(edges, colors) {
+    _legend(edges, colors, unit) {
       const el = document.getElementById('legend-container');
       el.innerHTML = '';
 
@@ -922,28 +955,40 @@
       el.appendChild(ci);
 
       edges.slice(0, -1).forEach((lo, i) => {
+        const hi   = edges[i + 1];
+        const loD  = unit === 'kt' ? (lo * MS_TO_KT).toFixed(1) : lo.toFixed(1);
+        const hiD  = unit === 'kt' ? (hi * MS_TO_KT).toFixed(1) : hi.toFixed(1);
+        const uLbl = unit === 'kt' ? 'kt' : 'm/s';
         const item = document.createElement('div');
         item.className = 'legend-item';
         item.innerHTML =
           `<div class="legend-swatch" style="background:${colors[i]}"></div>` +
-          `<span class="legend-label">${lo.toFixed(0)}&ndash;${edges[i + 1].toFixed(0)} m/s</span>`;
+          `<span class="legend-label">BF${i}: ${loD}&ndash;${hiD} ${uLbl}</span>`;
         el.appendChild(item);
       });
     },
 
     // ── Meta line ─────────────────────────────────────────
     _meta(st) {
+      const topEdge = BF_EDGES_MS[Math.min(st.bins, 12)];
+      const maxDisp = st.unit === 'kt'
+        ? (Math.max(topEdge, st.maxSpeed) * MS_TO_KT).toFixed(0) + ' kt'
+        : Math.max(topEdge, st.maxSpeed).toFixed(0) + ' m/s';
       document.getElementById('chart-meta').textContent =
-        `${st.sectors} sectors · ${st.bins} bins · ${st.maxSpeed} m/s`;
+        `${st.sectors} sectors · BF 0–${st.bins - 1} · max ${maxDisp}`;
     },
 
     // ── Tooltip ───────────────────────────────────────────
     _tip(ev, d, show) {
-      const el = document.getElementById('wr-tooltip');
+      const el   = document.getElementById('wr-tooltip');
       if (!show) { el.style.opacity = '0'; return; }
+      const unit = this._cache ? this._cache.st.unit : 'ms';
+      const bfIdx = d.bi;
+      const bfName = BF_NAMES[bfIdx] || '';
       el.innerHTML =
         `<div class="tt-dir">${d.label}</div>` +
-        `<div class="tt-row">Speed  <span class="tt-val">${d.speedMin.toFixed(1)}–${d.speedMax.toFixed(1)} m/s</span></div>` +
+        `<div class="tt-row">BF${bfIdx} <span class="tt-val">${bfName}</span></div>` +
+        `<div class="tt-row">Speed  <span class="tt-val">${fmtSpd(d.speedMin, unit)}&ndash;${fmtSpd(d.speedMax, unit)}</span></div>` +
         `<div class="tt-row">Freq   <span class="tt-val">${(d.freq * 100).toFixed(2)} %</span></div>` +
         `<div class="tt-row">Dir &sum; <span class="tt-val">${(d.totalFreq * 100).toFixed(2)} %</span></div>`;
       el.style.left    = (ev.clientX + 15) + 'px';
@@ -1010,6 +1055,17 @@
       ['ctrl-labels', 'ctrl-grid'].forEach(id => {
         document.getElementById(id).addEventListener('change', e => {
           state[id === 'ctrl-labels' ? 'showLabels' : 'showGrid'] = e.target.checked;
+          App.update();
+        });
+      });
+
+      // Unit selector (m/s / knots)
+      document.querySelectorAll('#ctrl-unit .radio-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#ctrl-unit .radio-btn')
+            .forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.unit = btn.dataset.val;
           App.update();
         });
       });
